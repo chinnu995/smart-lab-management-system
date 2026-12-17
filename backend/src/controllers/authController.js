@@ -625,7 +625,7 @@ exports.signup = async (req, res) => {
     console.error('Signup error:', e);
     res.status(500).json({ message: e.message || 'Signup failed' });
   } finally {
-    conn.release();
+    if (conn) conn.release();
   }
 };
 

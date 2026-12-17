@@ -498,7 +498,6 @@ exports.signup = async (req, res) => {
   }
 
   conn = await db.getConnection();
-  {
     const hash = await bcrypt.hash(password, 10);
     await conn.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS department VARCHAR(120)').catch(() => {});
 

@@ -13,73 +13,78 @@ if (!process.env.JWT_SECRET) {
 }
 
 exports.login = async (req, res) => {
-  let { email, password } = req.body;
-  if (!email || !password) return res.status(400).json({ message: 'Email and password required' });
+  try {
+    let { email, password } = req.body;
+    if (!email || !password) return res.status(400).json({ message: 'Email and password required' });
 
-  const inputClean = email.trim();
-  let rows = [];
+    const inputClean = email.trim();
+    let rows = [];
 
-  if (inputClean.includes('@')) {
-    const [emailRows] = await db.execute('SELECT * FROM users WHERE LOWER(email) = LOWER(?) AND is_active=true', [inputClean]);
-    rows = emailRows;
-  } else {
-    const [usnRows] = await db.execute(
-      'SELECT u.* FROM users u JOIN students s ON u.user_id = s.user_id WHERE (LOWER(s.usn) = LOWER(?) OR LOWER(u.email) = LOWER(?)) AND u.is_active=true',
-      [inputClean, inputClean]
+    if (inputClean.includes('@')) {
+      const [emailRows] = await db.execute('SELECT * FROM users WHERE LOWER(email) = LOWER(?) AND is_active=true', [inputClean]);
+      rows = emailRows;
+    } else {
+      const [usnRows] = await db.execute(
+        'SELECT u.* FROM users u JOIN students s ON u.user_id = s.user_id WHERE (LOWER(s.usn) = LOWER(?) OR LOWER(u.email) = LOWER(?)) AND u.is_active=true',
+        [inputClean, inputClean]
+      );
+      rows = usnRows;
+    }
+    if (!rows.length) return res.status(401).json({ message: 'Invalid credentials' });
+
+    const user = rows[0];
+    const ok = await bcrypt.compare(password, user.password_hash);
+    if (!ok) return res.status(401).json({ message: 'Invalid credentials' });
+
+    let usn = null;
+    let emp_code = null;
+    let department = null;
+    let student_id = null;
+    let faculty_id = null;
+    let subject = null;
+    let scheme = null;
+    let semester = null;
+    let cycle = null;
+    if (user.role === 'student') {
+      const [stdRows] = await db.execute('SELECT student_id, usn, department, semester, scheme, cycle FROM students WHERE user_id=?', [user.user_id]);
+      if (stdRows.length) {
+        student_id = stdRows[0].student_id;
+        usn = stdRows[0].usn;
+        department = stdRows[0].department;
+        semester = stdRows[0].semester;
+        scheme = stdRows[0].scheme;
+        cycle = stdRows[0].cycle || user.cycle || null;
+      }
+    } else if (user.role === 'faculty' || user.role === 'hod') {
+      const [facRows] = await db.execute('SELECT faculty_id, emp_code, department, subject, scheme FROM faculty WHERE user_id=?', [user.user_id]);
+      if (facRows.length) {
+        faculty_id = facRows[0].faculty_id;
+        emp_code = facRows[0].emp_code;
+        department = facRows[0].department || 'Computer Science & Engineering';
+        subject = facRows[0].subject;
+        scheme = facRows[0].scheme;
+        semester = user.semester || null;
+      } else if (user.role === 'hod') {
+        department = 'Computer Science & Engineering';
+      }
+    }
+
+    const token = jwt.sign(
+      { id: user.user_id, role: user.role, name: user.full_name, email: user.email, student_id, faculty_id, subject, scheme, semester, cycle },
+      JWT_SECRET,
+      { expiresIn: JWT_EXPIRES }
     );
-    rows = usnRows;
+
+    audit.log(user.user_id, 'USER_LOGIN', 'users', user.user_id, 'User logged in', req.ip);
+
+    res.json({
+      token,
+      user: { id: user.user_id, name: user.full_name, email: user.email, role: user.role, profile_image: user.profile_image || null, usn, emp_code, department, subject, scheme, semester, cycle }
+    });
+  } catch (err) {
+    console.error('Login error:', err);
+    res.status(500).json({ message: 'Login failed. Please try again.' });
   }
-  if (!rows.length) return res.status(401).json({ message: 'Invalid credentials' });
-
-  const user = rows[0];
-  const ok = await bcrypt.compare(password, user.password_hash);
-  if (!ok) return res.status(401).json({ message: 'Invalid credentials' });
-
-  let usn = null;
-  let emp_code = null;
-  let department = null;
-  let student_id = null;
-  let faculty_id = null;
-  let subject = null;
-  let scheme = null;
-  let semester = null;
-  let cycle = null;
-  if (user.role === 'student') {
-    const [stdRows] = await db.execute('SELECT student_id, usn, department, semester, scheme, cycle FROM students WHERE user_id=?', [user.user_id]);
-    if (stdRows.length) {
-      student_id = stdRows[0].student_id;
-      usn = stdRows[0].usn;
-      department = stdRows[0].department;
-      semester = stdRows[0].semester;
-      scheme = stdRows[0].scheme;
-      cycle = stdRows[0].cycle || user.cycle || null;
-    }
-  } else if (user.role === 'faculty' || user.role === 'hod') {
-    const [facRows] = await db.execute('SELECT faculty_id, emp_code, department, subject, scheme, semester FROM faculty WHERE user_id=?', [user.user_id]);
-    if (facRows.length) {
-      faculty_id = facRows[0].faculty_id;
-      emp_code = facRows[0].emp_code;
-      department = facRows[0].department || 'Computer Science & Engineering';
-      subject = facRows[0].subject;
-      scheme = facRows[0].scheme;
-      semester = facRows[0].semester || user.semester || null;
-    } else if (user.role === 'hod') {
-      department = 'Computer Science & Engineering';
-    }
-  }
-
-  const token = jwt.sign(
-    { id: user.user_id, role: user.role, name: user.full_name, email: user.email, student_id, faculty_id, subject, scheme, semester, cycle },
-    JWT_SECRET,
-    { expiresIn: JWT_EXPIRES }
-  );
-
-  audit.log(user.user_id, 'USER_LOGIN', 'users', user.user_id, 'User logged in', req.ip);
-
-  res.json({
-    token,
-    user: { id: user.user_id, name: user.full_name, email: user.email, role: user.role, profile_image: user.profile_image || null, usn, emp_code, department, subject, scheme, semester, cycle }
-  });
 };
 
 exports.register = async (req, res) => {

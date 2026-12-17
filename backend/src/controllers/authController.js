@@ -399,6 +399,8 @@ exports.verifyCode = async (req, res) => {
 };
 
 exports.signup = async (req, res) => {
+  let conn = null;
+  try {
   const { full_name, email, password, role, phone, usn, emp_code, department, semester, scheme, subject, cycle } = req.body;
 
   if (!full_name || !email || !password || !role) {
@@ -495,8 +497,8 @@ exports.signup = async (req, res) => {
     }
   }
 
-  const conn = await db.getConnection();
-  try {
+  conn = await db.getConnection();
+  {
     const hash = await bcrypt.hash(password, 10);
     await conn.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS department VARCHAR(120)').catch(() => {});
 

@@ -548,8 +548,8 @@ exports.signup = async (req, res) => {
 
     // Create user with is_active=false (pending email verification)
     const [r] = await conn.query(
-      'INSERT INTO users (full_name, email, password_hash, role, phone, department, is_active, scheme_id, dept, semester, cycle) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-      [full_name, cleanEmail, hash, role, phone || null, dept, false, schemeId, dept, semVal, cycleVal]
+      'INSERT INTO users (full_name, email, password_hash, role, phone, is_active, scheme_id, dept, semester, cycle) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      [full_name, cleanEmail, hash, role, phone || null, false, schemeId, dept, semVal, cycleVal]
     );
     const userId = r.insertId;
 
@@ -561,8 +561,8 @@ exports.signup = async (req, res) => {
     } else if (role === 'faculty' || role === 'hod') {
       const code = emp_code ? emp_code.trim() : (role === 'hod' ? `HOD${userId}` : `FAC${userId}`);
       await conn.query(
-        'INSERT INTO faculty (user_id, emp_code, department, designation, specialization, subject, scheme, semester) VALUES (?,?,?,?,?,?,?,?)',
-        [userId, code, dept, role === 'hod' ? 'Professor & HOD' : 'Assistant Professor', subject || 'Computer Networks Lab', subject || 'Computer Networks Lab', scheme || '2022 Scheme', semVal]
+        'INSERT INTO faculty (user_id, emp_code, department, designation, specialization, subject, scheme) VALUES (?,?,?,?,?,?,?)',
+        [userId, code, dept, role === 'hod' ? 'Professor & HOD' : 'Assistant Professor', subject || 'Computer Networks Lab', subject || 'Computer Networks Lab', scheme || '2022 Scheme']
       );
     }
 
